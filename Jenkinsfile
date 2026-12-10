@@ -16,7 +16,7 @@ pipeline {
 
         stage('Checkout') {
             steps {
-                echo 'Checking out source code from GitHub...'
+                echo 'Checking out source code...'
                 checkout scm
             }
         }
@@ -24,14 +24,12 @@ pipeline {
         stage('Verify Tools') {
             steps {
                 echo 'Checking Java...'
-                bat 'where java'
                 bat 'java -version'
 
                 echo 'Checking Maven...'
                 bat 'call "%MAVEN_CMD%" -version'
 
                 echo 'Checking Docker...'
-                bat 'where docker'
                 bat 'docker --version'
                 bat 'docker info'
             }
@@ -40,13 +38,24 @@ pipeline {
         stage('Application Build') {
             steps {
                 echo 'Building Java application...'
+
                 bat 'call "%MAVEN_CMD%" -B clean package'
+
+                bat '''
+                    if not exist "target\\app.jar" (
+                        echo ERROR: target\\app.jar was not generated.
+                        exit /b 1
+                    )
+                '''
+
+                echo 'Application build successful!'
             }
         }
 
         stage('Docker Image Build') {
             steps {
                 echo 'Building Docker image...'
+
                 bat 'docker build -t "%DOCKER_IMAGE%:%IMAGE_TAG%" .'
             }
         }
@@ -54,6 +63,7 @@ pipeline {
         stage('Docker Image Tagging') {
             steps {
                 echo 'Tagging Docker image...'
+
                 bat 'docker tag "%DOCKER_IMAGE%:%IMAGE_TAG%" "%DOCKER_IMAGE%:latest"'
             }
         }
@@ -62,7 +72,7 @@ pipeline {
             steps {
                 withCredentials([
                     usernamePassword(
-                        credentialsId: 'dockerhub-creds',
+                        credentialsId: 'dockerhub-pat',
                         usernameVariable: 'DOCKER_USERNAME',
                         passwordVariable: 'DOCKER_PASSWORD'
                     )
@@ -73,17 +83,22 @@ pipeline {
                         echo Logging in to Docker Hub...
 
                         echo %DOCKER_PASSWORD% | docker login -u "%DOCKER_USERNAME%" --password-stdin
+
                         if errorlevel 1 exit /b 1
 
                         echo Pushing build-specific image...
+
                         docker push "%DOCKER_IMAGE%:%IMAGE_TAG%"
+
                         if errorlevel 1 (
                             docker logout
                             exit /b 1
                         )
 
                         echo Pushing latest image...
+
                         docker push "%DOCKER_IMAGE%:latest"
+
                         if errorlevel 1 (
                             docker logout
                             exit /b 1
@@ -98,11 +113,11 @@ pipeline {
 
     post {
         success {
-            echo 'Docker image successfully pushed to Docker Hub!'
+            echo 'SUCCESS: Docker image pushed to Docker Hub!'
         }
 
         failure {
-            echo 'Pipeline failed. Check the Jenkins console output.'
+            echo 'FAILURE: Check the Jenkins Console Output.'
         }
     }
 }
