@@ -1,41 +1,34 @@
+
 pipeline {
     agent any
 
     environment {
-        DOCKER_IMAGE = "muneebaziz/jenkins-docker"
+        DOCKER_IMAGE = 'muneebaziz/jenkins-docker'
         IMAGE_TAG = "build-${BUILD_NUMBER}"
+        PATH+MAVEN = 'C:/ProgramData/chocolatey/lib/maven/apache-maven-3.10.2/bin'
     }
 
     stages {
-        stage('Checkout') {
-            steps {
-                git branch: 'main',
-                    url: 'https://github.com/legend-codes/maven-github.git'
-            }
-        }
-
         stage('Application Build') {
             steps {
                 echo 'Building Java application...'
-                sh 'mvn clean package'
+                bat 'mvn clean package'
             }
         }
 
         stage('Docker Image Build') {
             steps {
                 echo 'Building Docker image...'
-                sh 'docker build -t $DOCKER_IMAGE:$IMAGE_TAG .'
+                bat 'docker build -t "%DOCKER_IMAGE%:%IMAGE_TAG%" .'
             }
         }
 
         stage('Docker Image Tagging') {
             steps {
-                sh '''
-                    docker tag $DOCKER_IMAGE:$IMAGE_TAG \
-                        $DOCKER_IMAGE:latest
-                '''
+                bat 'docker tag "%DOCKER_IMAGE%:%IMAGE_TAG%" "%DOCKER_IMAGE%:latest"'
             }
         }
+
         stage('Push to Docker Hub') {
             steps {
                 withCredentials([
@@ -45,11 +38,17 @@ pipeline {
                         passwordVariable: 'DOCKER_PASSWORD'
                     )
                 ]) {
-                    sh '''
-                        echo "$DOCKER_PASSWORD" |
-                            docker login -u "$DOCKER_USERNAME" --password-stdin
-                        docker push $DOCKER_IMAGE:$IMAGE_TAG
-                        docker push $DOCKER_IMAGE:latest
+                    bat '''
+                        @echo off
+                        echo %DOCKER_PASSWORD% | docker login -u "%DOCKER_USERNAME%" --password-stdin
+                        if errorlevel 1 exit /b 1
+
+                        docker push "%DOCKER_IMAGE%:%IMAGE_TAG%"
+                        if errorlevel 1 exit /b 1
+
+                        docker push "%DOCKER_IMAGE%:latest"
+                        if errorlevel 1 exit /b 1
+
                         docker logout
                     '''
                 }
@@ -66,5 +65,3 @@ pipeline {
         }
     }
 }
-        
-
